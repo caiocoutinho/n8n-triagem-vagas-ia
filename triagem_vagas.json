@@ -1,0 +1,414 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "2cdf2fa8-e7a2-4e9c-bd7a-5d85bc5fd16b",
+      "name": "Todo dia 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1104,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://remotive.com/api/remote-jobs",
+        "options": {}
+      },
+      "id": "93c600fe-7c72-46df-b22a-634003c712c5",
+      "name": "Busca vagas (Remotive)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -880,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "jobs",
+        "options": {}
+      },
+      "id": "4f5b9ba4-192b-4887-848d-7f4d6436fa72",
+      "name": "Uma vaga por item",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pré-filtro: só manda pra IA o que tem chance real.\n// Edite as listas abaixo do seu jeito.\nconst palavras = ['n8n', 'automation', 'automação', 'zapier', 'make.com', 'workflow',\n  'qa ', 'quality assurance', 'tester', 'testing', 'ai trainer', 'ai evaluat', 'annotation',\n  'annotator', 'rater', 'prompt', 'data analyst', 'sql', 'llm'];\nconst locaisOk = ['worldwide', 'anywhere', 'brazil', 'brasil', 'latam', 'latin america',\n  'americas', 'south america'];\nconst diasMax = 3; // só vagas publicadas nos últimos X dias\n\nconst limite = Date.now() - diasMax * 24 * 60 * 60 * 1000;\nconst saida = [];\n\nfor (const item of $input.all()) {\n  const j = item.json;\n  const texto = ((j.title || '') + ' ' + (j.description || '')).toLowerCase();\n  const local = (j.candidate_required_location || '').toLowerCase();\n\n  const temPalavra = palavras.some(p => texto.includes(p));\n  const localOk = local === '' || locaisOk.some(l => local.includes(l));\n  const data = new Date(j.publication_date).getTime();\n  const recente = isNaN(data) || data >= limite;\n  if (!localOk) continue;\n\n  const descricao = (j.description || '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, \"'\").replace(/&quot;/g, '\"')\n    .replace(/\\s+/g, ' ').trim()\n    .slice(0, 4000); // corta pra economizar tokens\n\n  saida.push({ json: {\n    vaga_id: String(j.id),\n    titulo: j.title || '',\n    empresa: j.company_name || '',\n    local: j.candidate_required_location || '',\n    salario: j.salary || '',\n    link: j.url || '',\n    descricao,\n  }});\n}\nreturn saida;"
+      },
+      "id": "28668041-5d65-4ad2-8254-0ed3c731a55c",
+      "name": "Pré-filtro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "triagem_vagas"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "vaga_id",
+              "keyValue": "={{ $json.vaga_id }}"
+            }
+          ]
+        }
+      },
+      "id": "bcea05ca-2217-4547-a3e2-75311e3f7fa0",
+      "name": "Só vagas novas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -224,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Você é um recrutador técnico avaliando se uma vaga combina com este candidato.\n\nPERFIL DO CANDIDATO\n- Brasileiro, mora no Rio de Janeiro, só trabalha 100% remoto. Inglês fluente.\n- Experiência: avaliação e treino de IA (Appen, TELUS Digital/Lionbridge, Outlier), QA tester de jogos (Keywords Studios), Análise de Sistemas (Estácio).\n- Técnico: automação com n8n, Python (bots de Telegram, scraping, Google Sheets), engenharia de prompt, SQL básico.\n- Busca: júnior ou pleno em automação com IA, QA (incluindo QA de IA), analista de dados júnior, ou contrato de avaliação de IA por hora.\n- Faz entrevista e chamada por vídeo normalmente.\n\nRUBRICA (some os pontos, máximo 10)\n- Habilidades (0 a 4): quanto do que a vaga pede ele já tem.\n- Nível (0 a 2): 2 se júnior/pleno ou sem nível; 0 se sênior/lead ou pede 5+ anos.\n- Localização (0 a 2): 2 se aceita Brasil/LATAM/mundo; 0 se restringe a outro país.\n- Tipo (0 a 2): 2 se automação, QA, dados ou AI eval; 1 se adjacente; 0 se nada a ver.\nSeja rigoroso: na dúvida, dê a nota menor. Escreva motivos e red_flags em português, curtos.\n\nVAGA\nTítulo: {{ $json.titulo }}\nEmpresa: {{ $json.empresa }}\nLocal exigido: {{ $json.local }}\nSalário: {{ $json.salario }}\nDescrição: {{ $json.descricao }}",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 2,
+          "delayBetweenBatches": 60000
+        }
+      },
+      "id": "e4d61ac9-5bde-49d6-85cb-7f6fbc2e84b7",
+      "name": "IA avalia a vaga",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        224,
+        -32
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"nota\": 7,\n  \"nivel\": \"junior\",\n  \"vale_aplicar\": true,\n  \"motivos\": \"Pede n8n e Python; aceita LATAM.\",\n  \"red_flags\": \"Nenhuma\"\n}"
+      },
+      "id": "3c122a30-f3cd-4218-bbd9-6ecb241002ed",
+      "name": "Formato da resposta",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        336,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Junta a vaga com a avaliação da IA numa linha da tabela.\nconst saida = [];\nfor (let i = 0; i < $input.all().length; i++) {\n  const item = $input.all()[i];\n  const r = item.json.output;\n  if (!r || typeof r.nota === 'undefined') continue; // a IA falhou nessa vaga, pula\n\n  // a IA devolve uma resposta por vaga, na mesma ordem\n  const idx = (item.pairedItem && typeof item.pairedItem.item === 'number') ? item.pairedItem.item : i;\n  const vaga = $('Só vagas novas').all()[idx].json;\n  saida.push({ json: {\n    vaga_id: vaga.vaga_id,\n    data: $now.setZone('America/Sao_Paulo').toFormat('yyyy-MM-dd'),\n    titulo: vaga.titulo,\n    empresa: vaga.empresa,\n    local: vaga.local,\n    salario: vaga.salario,\n    nota: Number(r.nota),\n    nivel: String(r.nivel || ''),\n    vale_aplicar: Boolean(r.vale_aplicar),\n    motivos: String(r.motivos || ''),\n    red_flags: String(r.red_flags || ''),\n    link: vaga.link,\n  }});\n}\nreturn saida;"
+      },
+      "id": "87d67c4e-7009-4727-8474-731a188a985c",
+      "name": "Monta linha",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "triagem_vagas"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "8a7d148e-b1de-44e9-8484-014e843d6e8c",
+      "name": "Salva na tabela",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bf598da7-2335-4ffa-a848-a7a607af5220",
+              "leftValue": "={{ $json.nota }}",
+              "rightValue": 7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "82556122-3136-4200-bd23-9be6ad2895b2",
+      "name": "Nota 7 ou mais",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        656,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Monta a mensagem do Telegram com as melhores vagas do dia.\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst vagas = $input.all().map(i => i.json).sort((a, b) => b.nota - a.nota).slice(0, 10);\n\nconst linhas = vagas.map(v =>\n  `⭐ <b>${v.nota}</b> | <a href=\"${esc(v.link)}\">${esc(v.titulo)}</a> (${esc(v.empresa)})\\n${esc(v.motivos)}`\n);\nconst texto = `<b>Vagas do dia: ${vagas.length}</b>\\n\\n` + linhas.join('\\n\\n') +\n  '\\n\\n<i>Vagas via Remotive</i>';\nreturn [{ json: { texto } }];"
+      },
+      "id": "f2f1c895-feac-4f16-95d1-5ca8039aabb8",
+      "name": "Monta mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "SEU_CHAT_ID",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "98a536c4-5660-40d3-9f93-babbddc5dbe1",
+      "name": "Manda no Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        80
+      ],
+      "webhookId": "b40e6ee1-1e68-4360-893f-cb0442be0524",
+      "credentials": {
+        "telegramApi": {
+          "id": "ZGNWa8Iy2bp4i9Ow",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "b08d05b5-90b8-4bd4-ab62-45e83b24b767",
+      "name": "Groq",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        224,
+        176
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "6vfXCYwfzDUDmNGy",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "maxItems": 30
+      },
+      "id": "ff91babf-8ff5-4494-9930-81d1ba5d5cbd",
+      "name": "Limite de teste (30)",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -32
+      ]
+    }
+  ],
+  "connections": {
+    "Todo dia 8h": {
+      "main": [
+        [
+          {
+            "node": "Busca vagas (Remotive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca vagas (Remotive)": {
+      "main": [
+        [
+          {
+            "node": "Uma vaga por item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uma vaga por item": {
+      "main": [
+        [
+          {
+            "node": "Pré-filtro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pré-filtro": {
+      "main": [
+        [
+          {
+            "node": "Só vagas novas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Só vagas novas": {
+      "main": [
+        [
+          {
+            "node": "Limite de teste (30)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IA avalia a vaga": {
+      "main": [
+        [
+          {
+            "node": "Monta linha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formato da resposta": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "IA avalia a vaga",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta linha": {
+      "main": [
+        [
+          {
+            "node": "Salva na tabela",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Nota 7 ou mais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nota 7 ou mais": {
+      "main": [
+        [
+          {
+            "node": "Monta mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta mensagem": {
+      "main": [
+        [
+          {
+            "node": "Manda no Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "IA avalia a vaga",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limite de teste (30)": {
+      "main": [
+        [
+          {
+            "node": "IA avalia a vaga",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "893ee12dbb9286a14db5ce1b986bc1701f4aea161926e005885c216d1ff6997b"
+  }
+}
