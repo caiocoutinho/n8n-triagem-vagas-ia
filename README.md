@@ -2,9 +2,9 @@
 
 Workflow em n8n que busca vagas remotas todo dia no Remotive, usa um LLM para dar nota a cada vaga contra o meu perfil com uma rubrica explícita, guarda tudo numa tabela e me manda as melhores no Telegram.
 
-> 🇺🇸 An n8n workflow that pulls remote job listings from Remotive every day, scores each one against my profile with an LLM using an explicit rubric, stores every result in an n8n Data table and sends the top matches to Telegram.
+> **English:** An n8n workflow that pulls remote job listings from Remotive every day, scores each one against my profile with an LLM using an explicit rubric, stores every result in an n8n Data table and sends the top matches to Telegram.
 
-![Workflow](prints/workflow.png)
+![Workflow](workflow.jpg)
 
 ## Por que fiz
 
@@ -28,14 +28,7 @@ Schedule (todo dia 8h) → API do Remotive → uma vaga por item
 
 ## Resultados
 
-_(preencher depois de uma semana rodando)_
-
-- Vagas lidas por dia: X
-- Passaram no pré-filtro: X
-- Nota 7 ou mais: X
-- Conferi manualmente X notas da IA e concordei com X delas. _(contar aqui o que você ajustou na rubrica depois dessa checagem)_
-
-![Tabela](prints/tabela.png) ![Telegram](prints/telegram.png)
+_Rodando desde 23/12/2026. Números da primeira semana em breve._
 
 ## Stack
 
@@ -45,7 +38,7 @@ n8n 3.7 self-hosted (Docker) · Groq com o modelo gpt-oss-20b, no plano gratuito
 
 1. Suba o n8n com Docker e abra `http://localhost:5678`.
 2. Crie a Data table `triagem_vagas` com as colunas: vaga_id, data, titulo, empresa, local, salario, nota (Number), nivel, vale_aplicar (Boolean), motivos, red_flags, link. As sem tipo indicado são String.
-3. Crie um workflow, abra `workflow/triagem-vagas.json` num editor de texto, copie tudo e cole no canvas.
+3. Crie um workflow, abra `triagem_vagas.json` num editor de texto, copie tudo e cole no canvas.
 4. Crie as credenciais da Groq e do Telegram dentro dos nós e troque `SEU_CHAT_ID` pelo seu chat.
 5. Edite o perfil dentro do prompt do nó "IA avalia a vaga", rode com **Execute workflow** e depois clique em **Publish**.
 
